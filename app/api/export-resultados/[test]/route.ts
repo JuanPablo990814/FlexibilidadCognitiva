@@ -31,7 +31,7 @@ export async function GET(_: Request, { params }: { params: { test: string } }) 
     Grado: student?.grado_estudiante ?? '',
     Grupo: student?.grupo_estudiante ?? '',
     Fecha: record.fecha_evaluacion,
-    ...(params.test === 'cinco-puntos' ? fivePointExportFields(record.evaluacion, record.figuras_completadas) : {}),
+    ...(params.test === 'cinco-puntos' ? fivePointExportFields(record.evaluacion, record.figuras_completadas, record.disenos) : {}),
     ...Object.fromEntries(Object.entries(record).map(([key, value]) => [
       key, value != null && typeof value === 'object' ? JSON.stringify(value) : value,
     ])),

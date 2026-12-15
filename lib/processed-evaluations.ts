@@ -48,7 +48,7 @@ export function processedStudentRows(students: Row[], orderedResults: Row[][], a
     const c = conners.get(id)
     const af5Answers = a?.respuestas ?? {}
     const connersAnswers = c?.respuestas ?? {}
-    const drawingCounts = fivePointExportFields(f?.evaluacion, f?.figuras_completadas)
+    const drawingCounts = fivePointExportFields(f?.evaluacion, f?.figuras_completadas, f?.disenos)
     return {
       'Nombre del estudiante': student.nombre_estudiante,
       Grupo: schoolGroup(student.grado_estudiante, student.grupo_estudiante),
@@ -71,6 +71,7 @@ export function processedStudentRows(students: Row[], orderedResults: Row[][], a
       'Diseños repetidos': drawingCounts.Dibujos_repetidos,
       'Infracciones': drawingCounts.Violaciones_regla,
       'Revisión de Cinco Puntos': f ? drawingCounts.Estado_revision : 'Sin intento',
+      'Fuente conteo Cinco Puntos': f ? drawingCounts.Fuente_conteo : '',
       'Fecha Wisconsin': w?.fecha_evaluacion ?? '',
       'Fecha Cinco Puntos': f?.fecha_evaluacion ?? '',
       'Fecha Conners': c?.fecha_evaluacion ?? '',

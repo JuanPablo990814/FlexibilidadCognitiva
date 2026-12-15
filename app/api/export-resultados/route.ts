@@ -95,7 +95,18 @@ function exportWorkbook(students: Record<string, any>[], results: Record<string,
   })
   const fivePointRows = records(fivePoints).map(record => {
     const evaluation = Array.isArray(record.evaluacion) ? record.evaluacion : []
-    return { ...studentFields(record.id_consentimiento), Fecha: record.fecha_evaluacion, Figuras_completadas: record.figuras_completadas, Tiempo_segundos: record.tiempo_segundos, Comprendio_instruccion: record.comprendio_instruccion, Repitio_instruccion: record.repitio_instruccion, ...fivePointExportFields(evaluation, record.figuras_completadas), ...Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`Figura_${index + 1}_clasificacion`, evaluation[index] ?? ''])) }
+    return {
+      ...studentFields(record.id_consentimiento),
+      Fecha: record.fecha_evaluacion,
+      Figuras_completadas: record.figuras_completadas,
+      Tiempo_segundos: record.tiempo_segundos,
+      Comprendio_instruccion: record.comprendio_instruccion,
+      Repitio_instruccion: record.repitio_instruccion,
+      ...fivePointExportFields(evaluation, record.figuras_completadas, record.disenos),
+      ...Object.fromEntries(Array.from({ length: 30 }, (_, index) => [
+        `Figura_${index + 1}_clasificacion`, evaluation[index] ?? '',
+      ])),
+    }
   })
   const af5Rows = records(af5).map(record => {
     const answers = record.respuestas || {}
@@ -131,7 +142,7 @@ function exportWorkbook(students: Record<string, any>[], results: Record<string,
     addSheet('Criterios', [
       { Campo: 'Matriz por estudiante', Método: 'Último intento guardado de cada prueba por ID de ficha. Las hojas individuales conservan los intentos.' },
       { Campo: 'AF5', Método: `100 menos la respuesta original para los ítems ${AF5_INVERTED_ITEMS.join(', ')}. Promedio de seis ítems por dimensión y de cinco dimensiones para el promedio global.` },
-      { Campo: 'Cinco Puntos', Método: 'DUC = diseños totales menos repetidos e infracciones. Se informa cuando todas las figuras están clasificadas.' },
+      { Campo: 'Cinco Puntos', Método: 'DUC = diseños totales menos repetidos e infracciones. Se prioriza la revisión docente completa. El conteo automático provisional compara segmentos visibles sin importar el orden o sentido de los trazos y marca como infracción figuras vacías o conexiones inválidas. Si faltan trazos, el conteo queda vacío.' },
       { Campo: 'Conners', Método: 'Suma de diez respuestas de 0 a 3. La lista del archivo de referencia usa etiquetas 1 a 4.' },
       { Campo: 'Campos externos', Método: 'Las notas y el TDAH documentado quedan vacíos para completar con fuentes verificadas. Sexo y estrato se incluyen si figuran en la ficha.' },
       { Campo: 'Datos faltantes', Método: 'Las celdas vacías representan datos ausentes o cálculos pendientes. El cero es un valor registrado o calculado.' },
