@@ -6,6 +6,7 @@ import WcstHistoryTable from '@/components/WcstHistoryTable'
 import FivePointEvaluation from '@/components/FivePointEvaluation'
 import { interpretarPuntuacion } from '@/lib/normativasWCST'
 import { isAdmin } from '@/lib/authUtils'
+import { readAllRows } from '@/lib/supabase/read-all'
 
 export const runtime = 'edge'
 
@@ -35,26 +36,19 @@ export default async function ExpedientePage({ params }: { params: { id_usuario:
     )
   }
 
-  // Consulta 2: Puntuaciones del WCST (CAR omitido)
-  const [ /* { data: carData } */, { data: wcstData }, { data: cincoPuntosData }, { data: af5Data }, { data: connersData } ] = await Promise.all([
-    /* supabase.from('resultados_autorregulacion').select('*').eq('id_usuario', id_usuario), */
-    Promise.resolve({ data: [] }),
-    supabase.from('resultados_wcst').select('*').eq('id_consentimiento', id_usuario),
-    supabase.from('resultados_cinco_puntos').select('*').eq('id_consentimiento', id_usuario),
-    supabase.from('resultados_af5').select('*').eq('id_consentimiento', id_usuario),
-    supabase.from('resultados_conners_docente').select('*').eq('id_consentimiento', id_usuario)
-  ])
-
-  const carData: any[] = []
-
-  // Combinar y organizar solo WCST
-  const resultados = [
-    // ...(carData || []).map(r => ({ ...r, testType: 'CAR' })),
-    ...(wcstData || []).map(r => ({ ...r, testType: 'WCST' })),
-    ...(cincoPuntosData || []).map(r => ({ ...r, testType: 'CINCO_PUNTOS' })),
-    ...(af5Data || []).map(r => ({ ...r, testType: 'AF5' })),
-    ...(connersData || []).map(r => ({ ...r, testType: 'CONNERS' }))
-  ].sort((a, b) => new Date(b.fecha_evaluacion).getTime() - new Date(a.fecha_evaluacion).getTime())
+  const sources = [
+    ['resultados_wcst', 'WCST', 'Wisconsin'],
+    ['resultados_cinco_puntos', 'CINCO_PUNTOS', 'Cinco Puntos'],
+    ['resultados_af5', 'AF5', 'AF5'],
+    ['resultados_conners_docente', 'CONNERS', 'Conners docente'],
+  ] as const
+  const histories = await Promise.allSettled(sources.map(async ([table, testType]) => {
+    const rows = await readAllRows(supabase, table, 'id_resultado', { studentId: id_usuario })
+    return rows.map(row => ({ ...row, fecha_evaluacion: row.fecha_evaluacion, testType }))
+  }))
+  const unavailable = sources.filter((_, index) => histories[index].status === 'rejected').map(source => source[2])
+  const resultados = histories.flatMap(history => history.status === 'fulfilled' ? history.value : [])
+    .sort((a, b) => Date.parse(b.fecha_evaluacion) - Date.parse(a.fecha_evaluacion))
 
   return (
     <main className="site-shell clinical-page">
@@ -81,8 +75,9 @@ export default async function ExpedientePage({ params }: { params: { id_usuario:
 
         <h2 className="clinical-history-title">Historial de evaluaciones <span>{resultados.length}</span></h2>
 
-        {(!resultados || resultados.length === 0) ? (
-          <div className="site-card text-center py-12 border-dashed"><p className="site-copy">El estudiante aún no registra ninguna prueba guardada.</p>
+        {unavailable.length > 0 && <p role="alert" className="site-card mb-4 text-sm">Historial parcial. No se pudieron consultar {unavailable.join(', ')}.</p>}
+        {resultados.length === 0 ? (
+          <div className="site-card text-center py-12 border-dashed"><p className="site-copy">{unavailable.length ? 'No hay registros en las consultas disponibles.' : 'El estudiante aún no registra ninguna prueba guardada.'}</p>
           </div>
         ) : (
           <div className="space-y-6 animate-[slideUp_0.6s_ease-out]">
