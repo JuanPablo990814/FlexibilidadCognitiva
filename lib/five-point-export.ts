@@ -30,7 +30,7 @@ function classifySavedDesigns(designs: unknown, completed: number): string[] | n
       marks.push('infraccion')
       continue
     }
-    const key = [...segments].sort().join(',')
+    const key = Array.from(segments).sort().join(',')
     marks.push(seen.has(key) ? 'repetido' : 'unico')
     seen.add(key)
   }
