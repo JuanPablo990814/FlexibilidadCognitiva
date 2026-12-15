@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx'
 import { createClient } from '@/lib/supabase/server'
 import { cookies } from 'next/headers'
+import { fivePointExportFields } from '@/lib/five-point-export'
 
 export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
@@ -25,7 +26,16 @@ export async function GET(_: Request, { params }: { params: { test: string } }) 
     supabase.from(source[0]).select('*').eq('id_consentimiento', studentId).order('fecha_evaluacion', { ascending: false }).limit(1).maybeSingle(),
   ])
   if (error || !record) return Response.json({ error: 'No hay resultados disponibles para descargar.' }, { status: 404 })
-  const row = { Estudiante: student?.nombre_estudiante ?? '', Grado: student?.grado_estudiante ?? '', Grupo: student?.grupo_estudiante ?? '', Fecha: record.fecha_evaluacion, ...record }
+  const row = {
+    Estudiante: student?.nombre_estudiante ?? '',
+    Grado: student?.grado_estudiante ?? '',
+    Grupo: student?.grupo_estudiante ?? '',
+    Fecha: record.fecha_evaluacion,
+    ...(params.test === 'cinco-puntos' ? fivePointExportFields(record.evaluacion, record.figuras_completadas) : {}),
+    ...Object.fromEntries(Object.entries(record).map(([key, value]) => [
+      key, value != null && typeof value === 'object' ? JSON.stringify(value) : value,
+    ])),
+  }
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([row]), source[1].slice(0, 31))
   const bytes = new Uint8Array(XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }))

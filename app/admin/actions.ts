@@ -32,12 +32,3 @@ export async function deleteTestRecord(id_resultado: string, testType: 'CAR' | '
   revalidatePath('/admin/[id_usuario]', 'page')
   return { success: true }
 }
-
-export async function updateFivePointEvaluation(id_resultado: string, evaluacion: string[]) {
-  const supabase = await createClient()
-  const { error } = await supabase.from('resultados_cinco_puntos').update({ evaluacion }).eq('id_resultado', id_resultado)
-  if (error) return { success: false, error: 'No se pudo guardar la evaluación.' }
-  revalidatePath('/admin')
-  revalidatePath('/admin/[id_usuario]', 'page')
-  return { success: true }
-}

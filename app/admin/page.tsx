@@ -71,7 +71,14 @@ export default async function AdminDashboardPage() {
     <section className="max-w-7xl mx-auto px-6 -mt-10 relative z-10 pb-12">
       {missing.length > 0 && <p role="alert" className="site-card mb-4 text-sm">Carga parcial. No se pudieron consultar {missing.join(', ')}.</p>}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">{queries.map((result, index) => <Kpi key={queryLabels[index]} label={queryLabels[index]} value={result.status === 'fulfilled' ? result.value.length : '—'} detail={index === 0 ? 'fichas registradas' : 'intentos registrados'} />)}</div>
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mt-10 mb-5"><div><p className="site-eyebrow">Estudiantes</p><h2 className="text-3xl font-semibold tracking-tight mt-2">Panel de seguimiento</h2><p className="site-copy text-sm mt-2">La descarga incluye una hoja por prueba y todos los intentos registrados.</p></div><div className="flex flex-wrap gap-3"><Link href="/admin/analisis" className="site-button">Analizar resultados</Link><ExportExcelButton /></div></div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mt-10 mb-5">
+        <div><p className="site-eyebrow">Estudiantes</p><h2 className="text-3xl font-semibold tracking-tight mt-2">Panel de seguimiento</h2></div>
+        <div className="flex flex-wrap gap-3">
+          <Link href="/admin/analisis" className="site-button">Analizar resultados</Link>
+          <ExportExcelButton />
+          <ExportExcelButton raw />
+        </div>
+      </div>
       <ResearchStudentsTable students={studentRows} />
       {unlinked.length > 0 && <details className="site-card mt-6">
         <summary className="cursor-pointer font-semibold">Resultados sin una ficha visible ({unlinked.length})</summary>
