@@ -10,8 +10,8 @@ const ITEMS = [
 const DIMENSIONS = {
   academico: { name: 'Académico/laboral', items: [1, 6, 11, 16, 21, 26], inverse: [] },
   social: { name: 'Social', items: [2, 7, 12, 17, 22, 27], inverse: [12, 22] },
-  emocional: { name: 'Emocional', items: [3, 8, 13, 18, 23, 28], inverse: [3] },
-  familiar: { name: 'Familiar', items: [4, 9, 14, 19, 24, 29], inverse: [4, 14, 19] },
+  emocional: { name: 'Emocional', items: [3, 8, 13, 18, 23, 28], inverse: [3, 8, 13, 18, 23, 28] },
+  familiar: { name: 'Familiar', items: [4, 9, 14, 19, 24, 29], inverse: [4, 14] },
   fisico: { name: 'Físico', items: [5, 10, 15, 20, 25, 30], inverse: [] },
 } as const
 
