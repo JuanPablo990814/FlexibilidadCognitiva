@@ -2,6 +2,8 @@ import * as XLSX from 'xlsx'
 import { createClient } from '@/lib/supabase/server'
 import { readAllRows } from '@/lib/supabase/read-all'
 import { fivePointExportFields } from '@/lib/five-point-export'
+import { AF5_INVERTED_ITEMS, correctedAf5Item } from '@/lib/af5-scoring'
+import { af5ExportScores, connersTotal, processedStudentRows } from '@/lib/processed-evaluations'
 
 const AF5_QUESTIONS = [
   'Hago bien los trabajos escolares.', 'Hago fácilmente amigos.', 'Tengo miedo de algunas cosas.', 'Soy criticado en casa.', 'Me cuido físicamente.', 'Mis profesores me consideran un buen trabajador.', 'Soy una persona amigable.', 'Muchas cosas me ponen nervioso.', 'Me siento feliz en casa.', 'Me buscan para realizar actividades deportivas.', 'Trabajo mucho en clase.', 'Es difícil para mí hacer amigos.', 'Me asusto con facilidad.', 'Mi familia está decepcionada de mí.', 'Me considero elegante.', 'Mis profesores me estiman.', 'Soy una persona alegre.', 'Cuando los mayores me dicen algo me pongo muy nervioso.', 'Mi familia me ayudaría en cualquier tipo de problemas.', 'Me gusta cómo soy físicamente.', 'Soy un buen trabajador.', 'Me cuesta hablar con desconocidos.', 'Me pongo muy nervioso cuando me pregunta el profesor.', 'Mis padres me dan confianza.', 'Soy bueno haciendo deporte.', 'Mis profesores me consideran inteligente y trabajador.', 'Tengo muchos amigos.', 'Me siento nervioso.', 'Me siento querido por mis padres.', 'Soy una persona atractiva.',
@@ -22,22 +24,26 @@ export async function GET(request: Request) {
   if (!user) return new Response('No autorizado', { status: 401 })
 
   try {
+    const mode = new URL(request.url).searchParams.get('modo')
+    const processed = mode === 'procesado'
     const [students, ...results] = await Promise.all([
       readAllRows(supabase, 'consentimientos', 'id_consentimiento', {
-        columns: 'id_consentimiento,nombre_estudiante,grado_estudiante,grupo_estudiante',
+        columns: processed ? '*' : 'id_consentimiento,nombre_estudiante,grado_estudiante,grupo_estudiante',
       }),
       ...['resultados_wcst', 'resultados_cinco_puntos', 'resultados_af5', 'resultados_conners_docente']
         .map(table => readAllRows(supabase, table, 'id_resultado')),
     ])
     const ordered = results.map(rows => rows.sort((a, b) => Date.parse(b.fecha_evaluacion) - Date.parse(a.fecha_evaluacion)))
-    return exportWorkbook(students, ordered, new URL(request.url).searchParams.get('modo') === 'original')
+    return exportWorkbook(students, ordered, mode)
   } catch (error) {
     console.error('Error exportando evaluaciones:', error)
     return Response.json({ error: 'No fue posible generar el Excel.' }, { status: 500 })
   }
 }
 
-function exportWorkbook(students: Record<string, any>[], [wcst, fivePoints, af5, conners]: Record<string, any>[][], raw: boolean) {
+function exportWorkbook(students: Record<string, any>[], results: Record<string, any>[][], mode: string | null) {
+  const [wcst, fivePoints, af5, conners] = results
+  const processed = mode === 'procesado'
   const studentsById = new Map((students || []).map(student => [student.id_consentimiento, student]))
   const studentFields = (id: string) => {
     const student = studentsById.get(id)
@@ -55,7 +61,7 @@ function exportWorkbook(students: Record<string, any>[], [wcst, fivePoints, af5,
     questions.map((question, index) => [questionColumn(index + 1, question), answers[index + 1] ?? '']),
   )
 
-  if (raw) {
+  if (mode === 'original') {
     addSheet('Wisconsin', wcst.map(record => ({
       ...sourceFields(record),
       ...Object.fromEntries(Array.from({ length: 64 }, (_, index) => [
@@ -93,21 +99,45 @@ function exportWorkbook(students: Record<string, any>[], [wcst, fivePoints, af5,
   })
   const af5Rows = records(af5).map(record => {
     const answers = record.respuestas || {}
+    if (processed) return {
+      ...sourceFields(record),
+      ...af5ExportScores(answers),
+      ...Object.fromEntries(AF5_QUESTIONS.map((question, index) => [
+        questionColumn(index + 1, question), correctedAf5Item(index + 1, answers[index + 1]) ?? '',
+      ])),
+    }
     return { ...studentFields(record.id_consentimiento), Fecha: record.fecha_evaluacion, Academico_laboral: record.academico_laboral, Social: record.social, Emocional: record.emocional, Familiar: record.familiar, Fisico: record.fisico, ...Object.fromEntries(AF5_QUESTIONS.map((question, index) => [questionColumn(index + 1, question), answers[index + 1] ?? ''])) }
   })
   const connersRows = records(conners).map(record => {
     const answers = record.respuestas || {}
-    return { ...studentFields(record.id_consentimiento), Fecha: record.fecha_evaluacion, Docente: record.nombre_docente, Curso: record.curso_observado, Total: record.total, Observaciones: record.observaciones, ...Object.fromEntries(CONNERS_QUESTIONS.map((question, index) => [questionColumn(index + 1, question), answers[index + 1] ?? ''])) }
+    return { ...studentFields(record.id_consentimiento), Fecha: record.fecha_evaluacion, Docente: record.nombre_docente, Curso: record.curso_observado, Total: processed ? connersTotal(answers) ?? '' : record.total, Observaciones: record.observaciones, ...answerFields(CONNERS_QUESTIONS, answers) }
   })
   const summaryRows = [...wcstRows.map(row => ({ ...row, Prueba: 'Wisconsin' })), ...fivePointRows.map(row => ({ ...row, Prueba: 'Cinco puntos' })), ...af5Rows.map(row => ({ ...row, Prueba: 'AF5' })), ...connersRows.map(row => ({ ...row, Prueba: 'Conners docente' }))]
 
-  addSheet('Resumen', summaryRows)
+  if (processed) {
+    const matrix = XLSX.utils.json_to_sheet(processedStudentRows(students, results, AF5_QUESTIONS, CONNERS_QUESTIONS))
+    if (matrix['!ref']) matrix['!autofilter'] = { ref: matrix['!ref'] }
+    matrix['!cols'] = [{ wch: 36 }, ...Array.from({ length: 38 }, () => ({ wch: 16 })), { wch: 26 }, { wch: 29 }, ...Array.from({ length: 40 }, () => ({ wch: 42 }))]
+    XLSX.utils.book_append_sheet(workbook, matrix, 'Datos procesados')
+  } else {
+    addSheet('Resumen', summaryRows)
+  }
   addSheet('Wisconsin', wcstRows)
   addSheet('Cinco puntos', fivePointRows)
   addSheet('AF5', af5Rows)
   addSheet('Conners docente', connersRows)
 
-  return downloadWorkbook(workbook, 'Resultados_evaluaciones.xlsx')
+  if (processed) {
+    addSheet('Criterios', [
+      { Campo: 'Matriz por estudiante', Método: 'Último intento guardado de cada prueba por ID de ficha. Las hojas individuales conservan los intentos.' },
+      { Campo: 'AF5', Método: `100 menos la respuesta original para los ítems ${AF5_INVERTED_ITEMS.join(', ')}. Promedio de seis ítems por dimensión y de cinco dimensiones para el promedio global.` },
+      { Campo: 'Cinco Puntos', Método: 'DUC = diseños totales menos repetidos e infracciones. Se informa cuando todas las figuras están clasificadas.' },
+      { Campo: 'Conners', Método: 'Suma de diez respuestas de 0 a 3. La lista del archivo de referencia usa etiquetas 1 a 4.' },
+      { Campo: 'Campos externos', Método: 'Las notas y el TDAH documentado quedan vacíos para completar con fuentes verificadas. Sexo y estrato se incluyen si figuran en la ficha.' },
+      { Campo: 'Datos faltantes', Método: 'Las celdas vacías representan datos ausentes o cálculos pendientes. El cero es un valor registrado o calculado.' },
+    ])
+  }
+  return downloadWorkbook(workbook, processed ? 'Datos_procesados.xlsx' : 'Resultados_evaluaciones.xlsx')
 }
 
 function downloadWorkbook(workbook: XLSX.WorkBook, filename: string) {

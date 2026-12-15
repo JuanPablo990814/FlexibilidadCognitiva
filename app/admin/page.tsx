@@ -77,6 +77,7 @@ export default async function AdminDashboardPage() {
           <Link href="/admin/analisis" className="site-button">Analizar resultados</Link>
           <ExportExcelButton />
           <ExportExcelButton raw />
+          <ExportExcelButton processed />
         </div>
       </div>
       <ResearchStudentsTable students={studentRows} />
